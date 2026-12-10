@@ -10,13 +10,7 @@ export default function Hero() {
         <div className="absolute bottom-20 right-10 w-96 h-96 bg-accent-400 rounded-full blur-3xl" />
       </div>
       
-      <div className="container mx-auto px-6 pt-8 pb-16 relative z-10">
-        <nav className="flex justify-between items-center mb-12">
-          <div className="flex items-center gap-2">
-            <span className="text-4xl">🥪</span>
-            <span className="font-heading text-2xl font-bold text-accent-900">Torti-Sandwich</span>
-          </div>
-        </nav>
+      <div className="container mx-auto px-6 pt-24 pb-16 relative z-10">
 
         <div className="flex flex-col lg:flex-row items-center gap-12 pt-12">
           <div className="flex-1 text-center lg:text-left">
@@ -39,11 +33,11 @@ export default function Hero() {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
-              <Button variant="primary" className="flex items-center justify-center gap-2">
+              <Button variant="primary" className="flex items-center justify-center gap-2" onClick={() => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' })}>
                 <Truck className="w-5 h-5" />
                 Pedir en línea / A domicilio
               </Button>
-              <Button variant="secondary" className="flex items-center justify-center gap-2">
+              <Button variant="secondary" className="flex items-center justify-center gap-2" onClick={() => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' })}>
                 <ShoppingBag className="w-5 h-5" />
                 Para llevar
               </Button>

@@ -3,7 +3,7 @@ import { MapPin, Phone, Clock, Truck, ShoppingBag, PartyPopper } from 'lucide-re
 
 export default function Contact() {
   return (
-    <section id="contacto" className="py-24 bg-white">
+    <section id="contacto" className="scroll-mt-16 py-24 bg-white">
       <div className="container mx-auto px-6">
         <div className="text-center mb-16">
           <h2 className="section-title">Visítanos en Villahermosa</h2>
@@ -66,7 +66,7 @@ export default function Contact() {
 
           <div className="rounded-2xl overflow-hidden shadow-xl h-[400px] lg:h-auto">
             <iframe 
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3794.8852!2d-92.9668!3d17.9891!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x85edd78e0b0b0b0b%3A0x0!2sC.%20del%20B%C3%A1ltico%20111%2C%20Nueva%20Villa%20de%20los%20Trabajadores%2C%2086108%20Villahermosa%2C%20Tab.!5e0!3m2!1ses!2smx!4v1234567890"
+              src="https://maps.google.com/maps?q=C.%20del%20B%C3%A1ltico%20111%2C%20Nueva%20Villa%20de%20los%20Trabajadores%2C%2086108%20Villahermosa%2C%20Tabasco&z=16&output=embed"
               width="100%" 
               height="100%" 
               style={{ border: 0 }} 
