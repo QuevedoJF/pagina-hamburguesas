@@ -4,7 +4,8 @@
 import { supabase, hasSupabase } from './supabase.js'
 import { MENU } from '../data/menu.js'
 import { BUSINESS } from '../config.js'
-import { isValidEmail } from './format.js'
+import { isValidEmail, isValidPhone, onlyDigits } from './format.js'
+import { assertRateLimit } from './rateLimit.js'
 import {
   consumeLocalCaptcha,
   formatCountdown,
@@ -21,8 +22,41 @@ const LS_USERS = 'ts_users'
 const LS_SESSION = 'ts_session'
 const LS_ORDERS = 'ts_orders'
 const LS_USER_CART_PREFIX = 'ts_cart_user_'
+const LS_AUDIT_LOGS = 'ts_audit_logs'
 
 const normalizeEmail = (email) => String(email || '').trim().toLowerCase()
+
+export function cleanText(value, maxLen = 300) {
+  return String(value || '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen)
+}
+
+function logAudit(eventType, severity = 'info', { email = null, metadata = {} } = {}) {
+  const entry = {
+    eventType,
+    severity,
+    email: email ? normalizeEmail(email) : null,
+    metadata,
+    createdAt: new Date().toISOString(),
+  }
+  if (hasSupabase) {
+    supabase
+      .rpc('log_audit_event', {
+        p_event: eventType,
+        p_severity: severity,
+        p_email: entry.email,
+        p_metadata: metadata,
+      })
+      .then(() => {})
+      .catch(() => {})
+    return
+  }
+  const logs = read(LS_AUDIT_LOGS, [])
+  write(LS_AUDIT_LOGS, [entry, ...logs].slice(0, 100))
+}
 
 const read = (k, d) => {
   try {
@@ -115,7 +149,7 @@ export function computeTotals(items, mode, catalog) {
       name: p.name,
       price: Number(p.price),
       qty,
-      note: (it.note || '').slice(0, 140),
+      note: cleanText(it.note, 140),
       lineTotal: Number(p.price) * qty,
     })
   }
@@ -125,19 +159,41 @@ export function computeTotals(items, mode, catalog) {
   return { lines, subtotal, deliveryFee, total: subtotal + deliveryFee }
 }
 
-const translate = (msg = '') => {
-  const m = msg.toLowerCase()
+const SAFE_BUSINESS_MESSAGES = [
+  'Inicia sesión para hacer tu pedido.',
+  'Estamos cerrados en este momento.',
+  'Escribe tu nombre.',
+  'Tipo de entrega no válido.',
+  'Método de pago no válido.',
+  'Falta la dirección de entrega.',
+  'Teléfono no válido.',
+  'Tu carrito está vacío.',
+  'Demasiados productos en un pedido.',
+  'Un producto de tu carrito ya no está disponible.',
+  'El monto con el que pagas debe ser al menos el total del pedido.',
+  'Demasiadas peticiones.',
+]
+
+const translate = (msg = '', context = 'api') => {
+  const m = String(msg || '').toLowerCase()
   if (m.includes('invalid login') || m.includes('invalid credentials'))
     return 'Correo electrónico o contraseña incorrectos.'
   if (m.includes('already registered') || m.includes('already been registered'))
     return 'Ese correo ya está registrado. Inicia sesión.'
   if (m.includes('email not confirmed')) return 'Confirma tu correo antes de iniciar sesión (revisa tu bandeja).'
   if (m.includes('password should be')) return 'La contraseña debe tener al menos 6 caracteres.'
-  if (m.includes('rate limit')) return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.'
+  if (m.includes('rate limit') || m.includes('demasiadas peticiones'))
+    return 'Demasiadas peticiones. Espera un minuto e inténtalo de nuevo.'
   if (m.includes('captcha')) return 'La verificación CAPTCHA falló. Inténtalo de nuevo.'
-  if (m.includes('cerrado')) return msg
-  if (m.includes('failed to fetch')) return 'Sin conexión. Revisa tu internet.'
-  return msg || 'Ocurrió un error. Inténtalo de nuevo.'
+  if (m.includes('failed to fetch') || m.includes('network')) return 'Sin conexión. Revisa tu internet.'
+
+  const safeMatch = SAFE_BUSINESS_MESSAGES.find((prefix) => String(msg || '').startsWith(prefix))
+  if (safeMatch) return msg
+
+  // Ocultar detalles técnicos al usuario y registrar únicamente en logs
+  console.error(`[${context}]`, msg)
+  logAudit('app_error', 'error', { metadata: { context, detail: cleanText(msg, 200) } })
+  return 'No pudimos completar tu solicitud en este momento. Inténtalo de nuevo.'
 }
 
 function normalizeOrder(o) {
@@ -203,16 +259,47 @@ function assertCanAttemptLogin(email, captcha) {
 function handleCredentialFailure(email) {
   const next = recordFailedLogin(email)
   if (next.locked) {
+    logAudit('login_locked', 'warning', { email, metadata: { remainingMs: next.remainingMs } })
     throw authError(
       `Demasiados intentos fallidos. Bloqueo temporal activo por ${formatCountdown(next.remainingMs)}. Después deberás completar un CAPTCHA.`,
       'LOCKED'
     )
   }
+  logAudit('login_failed', 'info', { email, metadata: { attemptsLeft: next.attemptsLeft } })
   const leftText = next.attemptsLeft === 1 ? 'Te queda 1 intento' : `Te quedan ${next.attemptsLeft} intentos`
   throw authError(
     `Correo electrónico o contraseña incorrectos. ${leftText} antes del bloqueo temporal.`,
     'INVALID_CREDENTIALS'
   )
+}
+
+function sanitizeOrderPayload(data) {
+  const name = cleanText(data.name, 80)
+  const phone = onlyDigits(data.phone)
+  const mode = data.mode
+  const address = mode === 'domicilio' ? cleanText(data.address, 300) : null
+  const payment = data.payment
+  const notes = cleanText(data.notes, 300)
+  const cashWith = payment === 'efectivo' && data.cashWith ? Number(data.cashWith) : null
+
+  if (name.length < 2) throw new Error('Escribe tu nombre.')
+  if (!['domicilio', 'recoger'].includes(mode)) throw new Error('Tipo de entrega no válido.')
+  if (!['efectivo', 'transferencia', 'tarjeta'].includes(payment)) throw new Error('Método de pago no válido.')
+  if (mode === 'domicilio' && (!address || address.length < 8)) throw new Error('Falta la dirección de entrega.')
+  if (!isValidPhone(phone)) throw new Error('Teléfono no válido.')
+  if (!Array.isArray(data.items) || data.items.length === 0) throw new Error('Tu carrito está vacío.')
+  if (data.items.length > 30) throw new Error('Demasiados productos en un pedido.')
+
+  return {
+    items: data.items.map((i) => ({ id: i.id, qty: i.qty, note: cleanText(i.note, 140) })),
+    mode,
+    address,
+    payment,
+    cashWith,
+    notes,
+    name,
+    phone,
+  }
 }
 
 /* ---------- implementación local ---------- */
@@ -230,17 +317,25 @@ const local = {
     return () => {}
   },
   async signUp({ name, email, phone, password }) {
+    assertRateLimit('auth:signup', 20, 60000)
     const users = read(LS_USERS, [])
     const e = normalizeEmail(email)
+    const cleanName = cleanText(name, 80)
+    const cleanPhone = onlyDigits(phone)
+    if (cleanName.length < 2) throw new Error('Escribe tu nombre.')
     if (!isValidEmail(e)) throw new Error('Ingresa un correo electrónico válido.')
+    if (!isValidPhone(cleanPhone)) throw new Error('Teléfono no válido.')
+    if (String(password || '').length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.')
     if (users.some((u) => u.email === e)) throw new Error('Ese correo ya está registrado. Inicia sesión.')
     const salt = randomId()
-    const user = { id: randomId(), name: name.trim(), email: e, phone, salt, hash: await sha256(salt + ':' + password) }
+    const user = { id: randomId(), name: cleanName, email: e, phone: cleanPhone, salt, hash: await sha256(salt + ':' + password) }
     write(LS_USERS, [...users, user])
     write(LS_SESSION, { userId: user.id })
+    logAudit('signup_success', 'info', { email: e })
     return { user: await local.getUser() }
   },
   async signIn({ email, password, captcha }) {
+    assertRateLimit('auth:signin', 20, 60000)
     const e = normalizeEmail(email)
     if (!isValidEmail(e)) throw authError('Ingresa un correo electrónico válido.', 'INVALID_EMAIL')
     assertCanAttemptLogin(e, captcha)
@@ -250,6 +345,7 @@ const local = {
     }
     resetLoginGuard(e)
     write(LS_SESSION, { userId: u.id })
+    logAudit('login_success', 'info', { email: e })
     return { user: await local.getUser() }
   },
   async getCart(user) {
@@ -270,19 +366,24 @@ const local = {
     return local.getUser()
   },
   async placeOrder(user, data) {
-    const t = computeTotals(data.items, data.mode, MENU)
+    assertRateLimit(`order:${user.id}`, 20, 60000)
+    const clean = sanitizeOrderPayload(data)
+    const t = computeTotals(clean.items, clean.mode, MENU)
+    if (clean.payment === 'efectivo' && clean.cashWith !== null && clean.cashWith < t.total) {
+      throw new Error('El monto con el que pagas debe ser al menos el total del pedido.')
+    }
     const order = {
       id: randomId(),
       code: makeCode(),
       createdAt: new Date().toISOString(),
       status: 'recibido',
-      mode: data.mode,
-      address: data.mode === 'domicilio' ? data.address : null,
-      payment: data.payment,
-      cashWith: data.cashWith || null,
-      notes: data.notes,
-      name: data.name,
-      phone: data.phone,
+      mode: clean.mode,
+      address: clean.address,
+      payment: clean.payment,
+      cashWith: clean.cashWith,
+      notes: clean.notes,
+      name: clean.name,
+      phone: clean.phone,
       items: t.lines,
       subtotal: t.subtotal,
       deliveryFee: t.deliveryFee,
@@ -291,6 +392,7 @@ const local = {
     }
     write(LS_ORDERS, [order, ...read(LS_ORDERS, [])])
     write(LS_USER_CART_PREFIX + user.id, [])
+    logAudit('order_created', 'info', { email: user.email, metadata: { code: order.code, total: order.total } })
     return order
   },
   async listMyOrders(user) {
@@ -352,20 +454,27 @@ const remote = {
     return () => data.subscription.unsubscribe()
   },
   async signUp({ name, email, phone, password }) {
+    assertRateLimit('auth:signup', 20, 60000)
     const e = normalizeEmail(email)
+    const cleanName = cleanText(name, 80)
+    const cleanPhone = onlyDigits(phone)
+    if (cleanName.length < 2) throw new Error('Escribe tu nombre.')
     if (!isValidEmail(e)) throw new Error('Ingresa un correo electrónico válido.')
+    if (!isValidPhone(cleanPhone)) throw new Error('Teléfono no válido.')
     const { data, error } = await supabase.auth.signUp({
       email: e,
       password,
-      options: { data: { full_name: name.trim(), phone } },
+      options: { data: { full_name: cleanName, phone: cleanPhone } },
     })
-    if (error) throw new Error(translate(error.message))
+    if (error) throw new Error(translate(error.message, 'signUp'))
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0)
       throw new Error('Ese correo ya está registrado. Inicia sesión.')
+    logAudit('signup_success', 'info', { email: e })
     if (!data.session) return { user: null, needsConfirmation: true }
     return { user: await profileFor(data.user) }
   },
   async signIn({ email, password, captcha }) {
+    assertRateLimit('auth:signin', 20, 60000)
     const e = normalizeEmail(email)
     if (!isValidEmail(e)) throw authError('Ingresa un correo electrónico válido.', 'INVALID_EMAIL')
     assertCanAttemptLogin(e, captcha)
@@ -378,11 +487,12 @@ const remote = {
         handleCredentialFailure(e)
       }
       if (msg.includes('captcha')) {
-        throw authError(translate(error.message), 'CAPTCHA_INVALID')
+        throw authError(translate(error.message, 'signIn:captcha'), 'CAPTCHA_INVALID')
       }
-      throw new Error(translate(error.message))
+      throw new Error(translate(error.message, 'signIn'))
     }
     resetLoginGuard(e)
+    logAudit('login_success', 'info', { email: e })
     return { user: await profileFor(data.user) }
   },
   async getCart(user) {
@@ -423,46 +533,56 @@ const remote = {
     await supabase.auth.signOut()
   },
   async updateProfile(user, { name, phone }) {
-    const { error } = await supabase.from('profiles').update({ full_name: name, phone }).eq('id', user.id)
-    if (error) throw new Error(translate(error.message))
-    return { ...user, name, phone }
+    assertRateLimit(`profile:${user.id}`, 20, 60000)
+    const cleanName = cleanText(name, 80)
+    const cleanPhone = onlyDigits(phone)
+    if (cleanName.length < 2) throw new Error('Escribe tu nombre.')
+    if (!isValidPhone(cleanPhone)) throw new Error('Teléfono no válido.')
+    const { error } = await supabase.from('profiles').update({ full_name: cleanName, phone: cleanPhone }).eq('id', user.id)
+    if (error) throw new Error(translate(error.message, 'updateProfile'))
+    return { ...user, name: cleanName, phone: cleanPhone }
   },
-  async placeOrder(_user, data) {
+  async placeOrder(user, data) {
+    assertRateLimit(`order:${user.id}`, 20, 60000)
+    const clean = sanitizeOrderPayload(data)
     const { data: row, error } = await supabase.rpc('place_order', {
-      p_items: data.items.map((i) => ({ id: i.id, qty: i.qty, note: i.note || '' })),
-      p_mode: data.mode,
-      p_address: data.mode === 'domicilio' ? data.address : null,
-      p_payment: data.payment,
-      p_cash_with: data.cashWith ? Number(data.cashWith) : null,
-      p_notes: data.notes || '',
-      p_name: data.name,
-      p_phone: data.phone,
+      p_items: clean.items,
+      p_mode: clean.mode,
+      p_address: clean.address,
+      p_payment: clean.payment,
+      p_cash_with: clean.cashWith,
+      p_notes: clean.notes,
+      p_name: clean.name,
+      p_phone: clean.phone,
     })
-    if (error) throw new Error(translate(error.message))
+    if (error) throw new Error(translate(error.message, 'placeOrder'))
     return normalizeOrder(row)
   },
   async listMyOrders(user) {
+    assertRateLimit(`myOrders:${user.id}`, 20, 60000)
     const { data, error } = await supabase
       .from('orders')
       .select('*, order_items(product_id,product_name,quantity,unit_price,line_total,note)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(50)
-    if (error) throw new Error(translate(error.message))
+    if (error) throw new Error(translate(error.message, 'listMyOrders'))
     return data.map(normalizeOrder)
   },
   async listAllOrders() {
+    assertRateLimit('admin:listOrders', 20, 60000)
     const { data, error } = await supabase
       .from('orders')
       .select('*, order_items(product_id,product_name,quantity,unit_price,line_total,note)')
       .order('created_at', { ascending: false })
       .limit(200)
-    if (error) throw new Error(translate(error.message))
+    if (error) throw new Error(translate(error.message, 'listAllOrders'))
     return data.map(normalizeOrder)
   },
   async updateOrderStatus(id, status) {
+    assertRateLimit('admin:updateOrder', 20, 60000)
     const { error } = await supabase.from('orders').update({ status }).eq('id', id)
-    if (error) throw new Error(translate(error.message))
+    if (error) throw new Error(translate(error.message, 'updateOrderStatus'))
   },
 }
 

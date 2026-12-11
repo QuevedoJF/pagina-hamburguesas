@@ -17,15 +17,19 @@ export default function MyOrders() {
   const { user, loading, openAuth } = useAuth()
   const { addMany, setOpen } = useCart()
   const [orders, setOrders] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
 
   const load = useCallback(async () => {
     if (!user) return
+    setRefreshing(true)
     try {
       setOrders(await api.listMyOrders(user))
       setError(null)
     } catch (e) {
       setError(e.message)
+    } finally {
+      setRefreshing(false)
     }
   }, [user])
 
@@ -45,6 +49,17 @@ export default function MyOrders() {
     setOpen(true)
   }
 
+  if (loading)
+    return (
+      <section className="pt-24 pb-24 bg-primary-50 min-h-screen" aria-busy="true">
+        <div className="container mx-auto px-4 sm:px-6 max-w-3xl space-y-4 animate-pulse">
+          <div className="h-9 w-48 bg-primary-200/70 rounded-xl" />
+          <div className="h-24 bg-white rounded-2xl shadow" />
+          <div className="h-44 bg-white rounded-2xl shadow" />
+        </div>
+      </section>
+    )
+
   if (!user)
     return (
       <section className="pt-28 pb-24 text-center container mx-auto px-6">
@@ -58,8 +73,13 @@ export default function MyOrders() {
       <div className="container mx-auto px-4 sm:px-6 max-w-3xl">
         <div className="flex items-center justify-between mb-6">
           <h1 className="font-heading text-3xl md:text-4xl font-bold text-accent-900">Mis pedidos</h1>
-          <button onClick={load} className="p-2 rounded-full hover:bg-white" aria-label="Actualizar">
-            <RefreshCw className="w-5 h-5" />
+          <button
+            onClick={load}
+            disabled={refreshing}
+            className="p-2 rounded-full hover:bg-white transition disabled:opacity-50"
+            aria-label="Actualizar"
+          >
+            <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
@@ -83,7 +103,10 @@ export default function MyOrders() {
         </div>
         {error && <p className="bg-warm-50 text-warm-700 rounded-lg px-4 py-3 mb-4">{error}</p>}
         {orders === null ? (
-          <p className="text-accent-600">Cargando…</p>
+          <div className="space-y-4 animate-pulse" aria-busy="true">
+            <div className="h-44 bg-white rounded-2xl shadow" />
+            <div className="h-44 bg-white rounded-2xl shadow" />
+          </div>
         ) : orders.length === 0 ? (
           <div className="bg-white rounded-2xl p-10 text-center shadow">
             <p className="text-lg mb-4">Aún no tienes pedidos.</p>

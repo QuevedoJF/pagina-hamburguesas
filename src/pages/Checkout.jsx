@@ -96,6 +96,15 @@ export default function Checkout() {
     )
   }
 
+  if (loading) {
+    return (
+      <section className="pt-28 pb-24 container mx-auto px-6 max-w-xl text-center" aria-busy="true">
+        <Loader2 className="w-10 h-10 text-primary-500 animate-spin mx-auto mb-3" />
+        <p className="text-accent-600 font-medium">Preparando tu pedido…</p>
+      </section>
+    )
+  }
+
   if (!user) {
     return (
       <section className="pt-28 pb-24 container mx-auto px-6 text-center">

@@ -12,7 +12,7 @@ import MyOrders from './pages/MyOrders'
 import Admin from './pages/Admin'
 import { AuthProvider } from './context/AuthContext'
 import { CartProvider, useCart } from './context/CartContext'
-import { useRoute } from './lib/router'
+import { navigate, useRoute } from './lib/router'
 import { ShoppingCart } from 'lucide-react'
 import { formatMoney } from './lib/format'
 
@@ -54,15 +54,46 @@ function FloatingCart({ path }) {
   )
 }
 
+function NotFound() {
+  return (
+    <section className="pt-32 pb-24 container mx-auto px-6 max-w-lg text-center" data-testid="not-found">
+      <span className="text-6xl block mb-4" aria-hidden="true">🥪</span>
+      <p className="text-sm font-bold uppercase tracking-widest text-primary-600 mb-2">Error 404</p>
+      <h1 className="font-heading text-3xl md:text-4xl font-bold text-accent-900 mb-3">Página no encontrada</h1>
+      <p className="text-accent-600 mb-8">La dirección que buscas no existe o fue movida.</p>
+      <button onClick={() => navigate('/')} className="btn-primary !py-3">
+        Volver al menú
+      </button>
+    </section>
+  )
+}
+
 function Shell() {
   const { path, anchor } = useRoute()
   const { count } = useCart()
   const hasFloatingCart = count > 0 && path === '/'
-  const page = path === '/checkout' ? <Checkout /> : path === '/pedidos' ? <MyOrders /> : path === '/admin' ? <Admin /> : <Home anchor={anchor} />
+  const page =
+    path === '/' ? (
+      <Home anchor={anchor} />
+    ) : path === '/checkout' ? (
+      <Checkout />
+    ) : path === '/pedidos' ? (
+      <MyOrders />
+    ) : path === '/admin' ? (
+      <Admin />
+    ) : (
+      <NotFound />
+    )
   return (
     <div className="min-h-screen">
+      <a
+        href="#contenido-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[80] focus:bg-accent-900 focus:text-white focus:px-4 focus:py-2 focus:rounded-full focus:shadow-lg"
+      >
+        Saltar al contenido principal
+      </a>
       <Navbar />
-      <main>{page}</main>
+      <main id="contenido-principal">{page}</main>
       <footer className={`bg-accent-900 text-white pt-8 ${hasFloatingCart ? 'pb-28 sm:pb-8' : 'pb-8'}`}>
         <div className="container mx-auto px-6 text-center">
           <div className="flex items-center justify-center gap-2 mb-4">

@@ -32,7 +32,7 @@ export default function ProductCard({ product }) {
         {qty === 0 ? (
           <button
             onClick={() => add(id)}
-            className="w-full flex items-center justify-center gap-2 bg-primary-500 hover:bg-primary-600 text-white font-bold py-3 rounded-full transition-colors"
+            className="w-full flex items-center justify-center gap-2 bg-primary-500 hover:bg-primary-600 active:scale-[0.98] text-white font-bold py-3 rounded-full transition-all"
           >
             <ShoppingCart className="w-5 h-5" /> Agregar
           </button>
@@ -40,7 +40,7 @@ export default function ProductCard({ product }) {
           <div className="flex items-center justify-between bg-primary-50 rounded-full p-1">
             <button
               onClick={() => setQty(id, qty - 1)}
-              className="w-11 h-11 rounded-full bg-white shadow flex items-center justify-center text-primary-600"
+              className="w-11 h-11 rounded-full bg-white shadow active:scale-95 transition flex items-center justify-center text-primary-600"
               aria-label={`Quitar uno de ${name}`}
             >
               <Minus className="w-5 h-5" />
@@ -50,7 +50,7 @@ export default function ProductCard({ product }) {
             </span>
             <button
               onClick={() => add(id)}
-              className="w-11 h-11 rounded-full bg-primary-500 shadow flex items-center justify-center text-white"
+              className="w-11 h-11 rounded-full bg-primary-500 shadow active:scale-95 transition flex items-center justify-center text-white"
               aria-label={`Agregar otro ${name}`}
             >
               <Plus className="w-5 h-5" />

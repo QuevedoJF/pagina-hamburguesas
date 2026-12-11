@@ -6,22 +6,43 @@
   html {
     scroll-behavior: smooth;
   }
-  
+
   body {
     @apply bg-primary-50 text-accent-900 antialiased;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    @apply outline-none ring-2 ring-primary-500 ring-offset-2;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer components {
   .btn-primary {
-    @apply bg-gradient-to-r from-primary-500 to-primary-600 text-white font-bold py-4 px-8 rounded-full 
-           hover:from-primary-600 hover:to-primary-700 transition-all duration-300 shadow-lg 
+    @apply bg-gradient-to-r from-primary-500 to-primary-600 text-white font-bold py-4 px-8 rounded-full
+           hover:from-primary-600 hover:to-primary-700 active:scale-[0.98] transition-all duration-300 shadow-lg
            hover:shadow-xl hover:scale-105;
   }
-  
+
   .btn-secondary {
     @apply bg-white text-primary-600 font-bold py-4 px-8 rounded-full border-2 border-primary-500
-           hover:bg-primary-50 transition-all duration-300 shadow-md hover:shadow-lg;
+           hover:bg-primary-50 active:scale-[0.98] transition-all duration-300 shadow-md hover:shadow-lg;
   }
   
   .card-product {

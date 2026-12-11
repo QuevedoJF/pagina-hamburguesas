@@ -12,10 +12,13 @@ export default function Admin() {
   const { user, loading } = useAuth()
   const [orders, setOrders] = useState([])
   const [filter, setFilter] = useState('activos')
+  const [refreshing, setRefreshing] = useState(false)
+  const [updatingId, setUpdatingId] = useState(null)
   const [error, setError] = useState(null)
   const known = useRef(null)
 
   const load = useCallback(async () => {
+    setRefreshing(true)
     try {
       const list = await api.listAllOrders()
       if (known.current && list.some((o) => !known.current.has(o.id))) {
@@ -37,6 +40,8 @@ export default function Admin() {
       setError(null)
     } catch (e) {
       setError(e.message)
+    } finally {
+      setRefreshing(false)
     }
   }, [])
 
@@ -65,16 +70,31 @@ export default function Admin() {
   const todays = orders.filter((o) => businessDateKey(o.createdAt) === today && o.status !== 'cancelado')
 
   const change = async (id, status) => {
+    setUpdatingId(id)
     setOrders((os) => os.map((o) => (o.id === id ? { ...o, status } : o)))
     try {
       await api.updateOrderStatus(id, status)
     } catch (e) {
       setError(e.message)
       load()
+    } finally {
+      setUpdatingId(null)
     }
   }
 
-  if (loading) return <section className="pt-28 text-center">Cargando…</section>
+  if (loading)
+    return (
+      <section className="pt-24 pb-24 bg-primary-50 min-h-screen" aria-busy="true">
+        <div className="container mx-auto px-4 sm:px-6 space-y-6 animate-pulse">
+          <div className="h-9 w-56 bg-primary-200/70 rounded-xl" />
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="h-64 bg-white rounded-2xl shadow" />
+            <div className="h-64 bg-white rounded-2xl shadow" />
+            <div className="h-64 bg-white rounded-2xl shadow" />
+          </div>
+        </div>
+      </section>
+    )
   if (MODE !== 'supabase' || !user?.isAdmin)
     return (
       <section className="pt-28 pb-24 container mx-auto px-6 max-w-xl text-center">
@@ -96,7 +116,14 @@ export default function Admin() {
             <div className="bg-white rounded-xl px-4 py-2 shadow text-sm">
               Hoy: <strong>{todays.length}</strong> pedidos · <strong>{formatMoney(todays.reduce((s, o) => s + o.total, 0))}</strong>
             </div>
-            <button onClick={load} className="p-2 rounded-full bg-white shadow" aria-label="Actualizar"><RefreshCw className="w-5 h-5" /></button>
+            <button
+              onClick={load}
+              disabled={refreshing}
+              className="p-2 rounded-full bg-white shadow disabled:opacity-50"
+              aria-label="Actualizar"
+            >
+              <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         </div>
         <div className="flex flex-wrap gap-2 mb-6">
@@ -136,7 +163,13 @@ export default function Admin() {
                 </p>
                 <div className="flex justify-between items-center mt-3 gap-2">
                   <span className="font-bold text-xl">{formatMoney(o.total)}</span>
-                  <select value={o.status} onChange={(e) => change(o.id, e.target.value)} className="border rounded-lg px-3 py-2 text-sm" aria-label="Cambiar estado">
+                  <select
+                    value={o.status}
+                    disabled={updatingId === o.id}
+                    onChange={(e) => change(o.id, e.target.value)}
+                    className="border rounded-lg px-3 py-2 text-sm disabled:opacity-60"
+                    aria-label="Cambiar estado"
+                  >
                     {Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                   </select>
                 </div>
