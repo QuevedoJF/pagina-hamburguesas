@@ -37,7 +37,7 @@ export const MENU = [
     description: 'Doble carne, doble sabor. Para los más hambrientos.',
     price: 120,
     category: 'Hamburguesas',
-    image: 'https://images.unsplash.com/photo-1630384060421-cb20d0e0649d?w=400&h=300&fit=crop&q=80',
+    image: 'https://images.unsplash.com/photo-1553979459-d2229ba7433b?w=400&h=300&fit=crop&q=80',
     badge: 'Las favoritas del menú',
     badgeColor: 'bg-warm-500',
   },

@@ -1,9 +1,17 @@
 // Capa de datos única. Con VITE_SUPABASE_URL/ANON_KEY usa Supabase (cuentas reales,
 // pedidos centralizados y panel de admin). Sin ellas funciona en modo local
 // (cuentas y pedidos guardados en el navegador; el pedido llega al negocio por WhatsApp).
-import { supabase, hasSupabase } from './supabase'
-import { MENU } from '../data/menu'
-import { BUSINESS } from '../config'
+import { supabase, hasSupabase } from './supabase.js'
+import { MENU } from '../data/menu.js'
+import { BUSINESS } from '../config.js'
+import {
+  consumeLocalCaptcha,
+  formatCountdown,
+  getLoginStatus,
+  hasTurnstile,
+  recordFailedLogin,
+  resetLoginGuard,
+} from './loginGuard.js'
 
 export const MODE = hasSupabase ? 'supabase' : 'local'
 
@@ -28,9 +36,64 @@ const write = (k, v) => {
   }
 }
 
+// Fallback SHA-256 puro en JS para entornos HTTP locales sin crypto.subtle
+function sha256Fallback(ascii) {
+  const rightRotate = (v, a) => (v >>> a) | (v << (32 - a))
+  const maxWord = 2 ** 32
+  const bytes = new TextEncoder().encode(ascii)
+  const words = []
+  for (let i = 0; i < bytes.length; i++) words[i >> 2] |= bytes[i] << (24 - (i % 4) * 8)
+  words[bytes.length >> 2] |= 0x80 << (24 - (bytes.length % 4) * 8)
+  const bitLen = bytes.length * 8
+  const totalWords = (((bytes.length + 8) >> 6) + 1) * 16
+  while (words.length < totalWords) words.push(0)
+  words[totalWords - 2] = Math.floor(bitLen / maxWord)
+  words[totalWords - 1] = bitLen >>> 0
+
+  const hash = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+  const k = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ]
+
+  const w = new Array(64)
+  for (let j = 0; j < words.length; j += 16) {
+    for (let i = 0; i < 16; i++) w[i] = words[j + i]
+    for (let i = 16; i < 64; i++) {
+      const s0 = rightRotate(w[i - 15], 7) ^ rightRotate(w[i - 15], 18) ^ (w[i - 15] >>> 3)
+      const s1 = rightRotate(w[i - 2], 17) ^ rightRotate(w[i - 2], 19) ^ (w[i - 2] >>> 10)
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0
+    }
+    let [a, b, c, d, e, f, g, h] = hash
+    for (let i = 0; i < 64; i++) {
+      const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)
+      const ch = (e & f) ^ (~e & g)
+      const t1 = (h + S1 + ch + k[i] + w[i]) | 0
+      const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)
+      const maj = (a & b) ^ (a & c) ^ (b & c)
+      const t2 = (S0 + maj) | 0
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0
+    }
+    hash[0] = (hash[0] + a) | 0; hash[1] = (hash[1] + b) | 0
+    hash[2] = (hash[2] + c) | 0; hash[3] = (hash[3] + d) | 0
+    hash[4] = (hash[4] + e) | 0; hash[5] = (hash[5] + f) | 0
+    hash[6] = (hash[6] + g) | 0; hash[7] = (hash[7] + h) | 0
+  }
+  return hash.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('')
+}
+
 async function sha256(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  if (typeof crypto !== 'undefined' && crypto.subtle?.digest) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  }
+  return sha256Fallback(text)
 }
 const randomId = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2))
@@ -66,6 +129,7 @@ const translate = (msg = '') => {
   if (m.includes('email not confirmed')) return 'Confirma tu correo antes de iniciar sesión (revisa tu bandeja).'
   if (m.includes('password should be')) return 'La contraseña debe tener al menos 6 caracteres.'
   if (m.includes('rate limit')) return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.'
+  if (m.includes('captcha')) return 'La verificación CAPTCHA falló. Inténtalo de nuevo.'
   if (m.includes('cerrado')) return msg
   if (m.includes('failed to fetch')) return 'Sin conexión. Revisa tu internet.'
   return msg || 'Ocurrió un error. Inténtalo de nuevo.'
@@ -92,6 +156,46 @@ function normalizeOrder(o) {
   }
 }
 
+function authError(message, code) {
+  const err = new Error(message)
+  if (code) err.code = code
+  return err
+}
+
+function assertCanAttemptLogin(email, captcha) {
+  const status = getLoginStatus(email)
+  if (status.locked) {
+    throw authError(
+      `Demasiados intentos fallidos. Inténtalo nuevamente en ${formatCountdown(status.remainingMs)}.`,
+      'LOCKED'
+    )
+  }
+  if (status.captchaRequired) {
+    if (hasTurnstile) {
+      if (!captcha?.token) {
+        throw authError('Completa la verificación CAPTCHA para continuar.', 'CAPTCHA_REQUIRED')
+      }
+    } else {
+      const check = consumeLocalCaptcha(captcha?.challengeId, captcha?.answer)
+      if (!check.ok) {
+        throw authError(check.error, 'CAPTCHA_INVALID')
+      }
+    }
+  }
+}
+
+function handleCredentialFailure(email) {
+  const next = recordFailedLogin(email)
+  if (next.locked) {
+    throw authError(
+      `Demasiados intentos fallidos. Bloqueo temporal activo por ${formatCountdown(next.remainingMs)}. Después deberás completar un CAPTCHA.`,
+      'LOCKED'
+    )
+  }
+  const leftText = next.attemptsLeft === 1 ? 'Te queda 1 intento' : `Te quedan ${next.attemptsLeft} intentos`
+  throw authError(`Correo o contraseña incorrectos. ${leftText} antes del bloqueo temporal.`, 'INVALID_CREDENTIALS')
+}
+
 /* ---------- implementación local ---------- */
 const local = {
   async fetchCatalog() {
@@ -116,10 +220,14 @@ const local = {
     write(LS_SESSION, { userId: user.id })
     return { user: await local.getUser() }
   },
-  async signIn({ email, password }) {
+  async signIn({ email, password, captcha }) {
     const e = email.trim().toLowerCase()
+    assertCanAttemptLogin(e, captcha)
     const u = read(LS_USERS, []).find((x) => x.email === e)
-    if (!u || (await sha256(u.salt + ':' + password)) !== u.hash) throw new Error('Correo o contraseña incorrectos.')
+    if (!u || (await sha256(u.salt + ':' + password)) !== u.hash) {
+      handleCredentialFailure(e)
+    }
+    resetLoginGuard(e)
     write(LS_SESSION, { userId: u.id })
     return { user: await local.getUser() }
   },
@@ -182,11 +290,25 @@ const remote = {
   async fetchCatalog() {
     const { data, error } = await supabase.from('products').select('id,name,price,active')
     if (error || !data?.length) return MENU
-    return MENU.map((m) => {
+    const knownIds = new Set(MENU.map((m) => m.id))
+    const merged = MENU.map((m) => {
       const p = data.find((d) => d.id === m.id)
       return p ? { ...m, name: p.name, price: Number(p.price), active: p.active } : null
-    })
-      .filter((p) => p && p.active !== false)
+    }).filter((p) => p && p.active !== false)
+    const extras = data
+      .filter((d) => !knownIds.has(d.id) && d.active !== false)
+      .map((d) => ({
+        id: d.id,
+        name: d.name,
+        description: 'Especialidad recién agregada al menú.',
+        price: Number(d.price),
+        category: 'Especiales',
+        image: MENU[0].image,
+        badge: 'Nuevo',
+        badgeColor: 'bg-primary-500',
+        active: true,
+      }))
+    return [...merged, ...extras]
   },
   async getUser() {
     const { data } = await supabase.auth.getSession()
@@ -210,16 +332,31 @@ const remote = {
     if (!data.session) return { user: null, needsConfirmation: true }
     return { user: await profileFor(data.user) }
   },
-  async signIn({ email, password }) {
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
-    if (error) throw new Error(translate(error.message))
+  async signIn({ email, password, captcha }) {
+    const e = email.trim().toLowerCase()
+    assertCanAttemptLogin(e, captcha)
+    const payload = { email: e, password }
+    if (captcha?.token) payload.options = { captchaToken: captcha.token }
+    const { data, error } = await supabase.auth.signInWithPassword(payload)
+    if (error) {
+      const msg = (error.message || '').toLowerCase()
+      if (msg.includes('invalid login') || msg.includes('invalid credentials')) {
+        handleCredentialFailure(e)
+      }
+      if (msg.includes('captcha')) {
+        throw authError(translate(error.message), 'CAPTCHA_INVALID')
+      }
+      throw new Error(translate(error.message))
+    }
+    resetLoginGuard(e)
     return { user: await profileFor(data.user) }
   },
   async signOut() {
     await supabase.auth.signOut()
   },
   async updateProfile(user, { name, phone }) {
-    await supabase.from('profiles').update({ full_name: name, phone }).eq('id', user.id)
+    const { error } = await supabase.from('profiles').update({ full_name: name, phone }).eq('id', user.id)
+    if (error) throw new Error(translate(error.message))
     return { ...user, name, phone }
   },
   async placeOrder(_user, data) {

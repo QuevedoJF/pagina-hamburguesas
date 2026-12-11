@@ -15,7 +15,7 @@ export function StatusBadge({ status }) {
 
 export default function MyOrders() {
   const { user, loading, openAuth } = useAuth()
-  const { add, setOpen } = useCart()
+  const { addMany, setOpen } = useCart()
   const [orders, setOrders] = useState(null)
   const [error, setError] = useState(null)
 
@@ -41,7 +41,7 @@ export default function MyOrders() {
   }, [loading, user, openAuth])
 
   const reorder = (o) => {
-    o.items.forEach((i) => add(i.id, i.qty))
+    addMany(o.items)
     setOpen(true)
   }
 

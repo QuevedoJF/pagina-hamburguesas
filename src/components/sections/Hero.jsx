@@ -1,8 +1,14 @@
 import React from 'react'
 import { Star, Truck, ShoppingBag } from 'lucide-react'
 import Button from '../ui/Button'
+import { useCart } from '../../context/CartContext'
 
 export default function Hero() {
+  const { setPreferredMode } = useCart()
+  const startOrder = (mode) => {
+    setPreferredMode(mode)
+    document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' })
+  }
   return (
     <section className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-100 relative overflow-hidden">
       <div className="absolute inset-0 opacity-10">
@@ -33,11 +39,11 @@ export default function Hero() {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
-              <Button variant="primary" className="flex items-center justify-center gap-2" onClick={() => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' })}>
+              <Button variant="primary" className="flex items-center justify-center gap-2" onClick={() => startOrder('domicilio')}>
                 <Truck className="w-5 h-5" />
                 Pedir en línea / A domicilio
               </Button>
-              <Button variant="secondary" className="flex items-center justify-center gap-2" onClick={() => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' })}>
+              <Button variant="secondary" className="flex items-center justify-center gap-2" onClick={() => startOrder('recoger')}>
                 <ShoppingBag className="w-5 h-5" />
                 Para llevar
               </Button>

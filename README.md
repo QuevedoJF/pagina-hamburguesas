@@ -6,7 +6,7 @@ Sitio en React + Vite + Tailwind con registro de usuarios, carrito, checkout, hi
 
 - **Menú con precios** y botón *Agregar* (cantidades, indicaciones por producto: "sin cebolla", etc.).
 - **Carrito** lateral que se guarda en el navegador.
-- **Registro / inicio de sesión** (nombre, correo, teléfono, contraseña).
+- **Registro / inicio de sesión** (nombre, correo, teléfono, contraseña) con **límite de 5 intentos**, **bloqueo temporal progresivo** (5 → 10 → 15 min) y **CAPTCHA obligatorio después de 5 intentos** (CAPTCHA visual integrado en `<canvas>` por defecto o Cloudflare Turnstile con `VITE_TURNSTILE_SITE_KEY`).
 - **Checkout**: a domicilio (+$25) o para llevar, dirección y referencias, pago en efectivo (con cálculo de cambio), transferencia o tarjeta al entregar, comentarios. Valida datos y horario (8:00 a.m. a 2:00 a.m.).
 - **Confirmación por WhatsApp**: el pedido completo se envía con un toque al WhatsApp del negocio.
 - **Mis pedidos**: historial, estado y "Volver a pedir".
@@ -34,11 +34,12 @@ Sitio en React + Vite + Tailwind con registro de usuarios, carrito, checkout, hi
    where id = (select id from auth.users where email = 'TU_CORREO');
    ```
 6. (Opcional) *Authentication → Providers → Email*: desactiva "Confirm email" si no quieres que los clientes confirmen su correo.
+7. (Opcional, recomendado para producción) *Authentication → Attack Protection*: activa **Captcha protection** con **Cloudflare Turnstile** y agrega `VITE_TURNSTILE_SITE_KEY` a tus variables de entorno.
 
 ## Ajustes rápidos
 
 - Precios y productos: `src/data/menu.js` (y la tabla `products` si usas Supabase).
-- WhatsApp, costo de envío, horario: `src/config.js` (el envío y horario también están en `place_order` de `schema.sql`).
+- WhatsApp, costo de envío, horario y límites de seguridad del login: `src/config.js` (el envío y horario también están en `place_order` de `schema.sql`).
 
 ## Desarrollo
 

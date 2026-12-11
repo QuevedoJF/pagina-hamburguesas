@@ -19,6 +19,7 @@ export function CartProvider({ children }) {
   const [catalog, setCatalog] = useState(MENU)
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState(null)
+  const [preferredMode, setPreferredMode] = useState('domicilio')
 
   useEffect(() => {
     api.fetchCatalog().then(setCatalog).catch(() => {})
@@ -51,14 +52,40 @@ export function CartProvider({ children }) {
   const count = lines.reduce((s, l) => s + l.qty, 0)
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0)
 
-  const add = (id, qty = 1) => {
+  const add = (id, qty = 1, note = '') => {
     setItems((prev) => {
       const ex = prev.find((p) => p.id === id)
-      if (ex) return prev.map((p) => (p.id === id ? { ...p, qty: Math.min(20, p.qty + qty) } : p))
-      return [...prev, { id, qty, note: '' }]
+      if (ex) {
+        return prev.map((p) =>
+          p.id === id ? { ...p, qty: Math.min(20, p.qty + qty), note: note || p.note } : p
+        )
+      }
+      return [...prev, { id, qty: Math.min(20, qty), note: (note || '').slice(0, 140) }]
     })
     const p = catalog.find((c) => c.id === id)
     setToast(`${p?.name || 'Producto'} agregado al carrito`)
+  }
+  const addMany = (orderItems) => {
+    if (!Array.isArray(orderItems) || !orderItems.length) return
+    setItems((prev) => {
+      const next = [...prev]
+      for (const item of orderItems) {
+        if (!catalog.some((c) => c.id === item.id)) continue
+        const idx = next.findIndex((p) => p.id === item.id)
+        const cleanNote = (item.note || '').slice(0, 140)
+        if (idx >= 0) {
+          next[idx] = {
+            ...next[idx],
+            qty: Math.min(20, next[idx].qty + (Number(item.qty) || 1)),
+            note: cleanNote || next[idx].note,
+          }
+        } else {
+          next.push({ id: item.id, qty: Math.min(20, Number(item.qty) || 1), note: cleanNote })
+        }
+      }
+      return next
+    })
+    setToast('Productos agregados al carrito')
   }
   const setQty = (id, qty) =>
     setItems((prev) =>
@@ -71,7 +98,26 @@ export function CartProvider({ children }) {
 
   return (
     <CartCtx.Provider
-      value={{ items, lines, count, subtotal, catalog, add, setQty, setNote, remove, clear, qtyOf, open, setOpen, toast, setToast }}
+      value={{
+        items,
+        lines,
+        count,
+        subtotal,
+        catalog,
+        add,
+        addMany,
+        setQty,
+        setNote,
+        remove,
+        clear,
+        qtyOf,
+        open,
+        setOpen,
+        toast,
+        setToast,
+        preferredMode,
+        setPreferredMode,
+      }}
     >
       {children}
     </CartCtx.Provider>

@@ -31,3 +31,12 @@ export const ORDER_MODES = {
   domicilio: 'A domicilio',
   recoger: 'Para llevar (recoger en tienda)',
 }
+
+// Seguridad del inicio de sesión (límite de intentos, bloqueo temporal y CAPTCHA)
+export const AUTH_SECURITY = {
+  maxAttempts: 5, // intentos fallidos antes de bloqueo temporal
+  captchaAfterAttempts: 5, // exigir CAPTCHA a partir de este número de fallos
+  lockoutSeconds: 300, // 5 minutos en el primer bloqueo (escala x2 hasta maxLockoutSeconds)
+  maxLockoutSeconds: 900, // 15 minutos máximo
+  attemptWindowMinutes: 30, // ventana de expiración de fallos antiguos
+}

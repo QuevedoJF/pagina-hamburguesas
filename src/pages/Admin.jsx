@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Phone, MapPin } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { api, MODE } from '../lib/backend'
-import { formatDate, formatMoney } from '../lib/format'
+import { businessDateKey, formatDate, formatMoney } from '../lib/format'
 import { ORDER_MODES, ORDER_STATUS, PAYMENT_METHODS } from '../config'
 import { StatusBadge } from './MyOrders'
 
@@ -24,6 +24,7 @@ export default function Admin() {
           const osc = ctx.createOscillator()
           osc.frequency.value = 880
           osc.connect(ctx.destination)
+          osc.onended = () => ctx.close().catch(() => {})
           osc.start()
           osc.stop(ctx.currentTime + 0.4)
         } catch {
@@ -41,17 +42,27 @@ export default function Admin() {
 
   useEffect(() => {
     if (!user?.isAdmin) return
+    const prevTitle = document.title
+    const resetTitle = () => {
+      document.title = 'Panel · Torti-Sandwich'
+    }
+    resetTitle()
+    window.addEventListener('focus', resetTitle)
     load()
     const t = setInterval(load, 15000)
-    return () => clearInterval(t)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('focus', resetTitle)
+      document.title = prevTitle
+    }
   }, [user, load])
 
   const shown = useMemo(
     () => orders.filter((o) => (filter === 'activos' ? ACTIVE.includes(o.status) : filter === 'todos' ? true : o.status === filter)),
     [orders, filter]
   )
-  const today = new Date().toDateString()
-  const todays = orders.filter((o) => new Date(o.createdAt).toDateString() === today && o.status !== 'cancelado')
+  const today = businessDateKey()
+  const todays = orders.filter((o) => businessDateKey(o.createdAt) === today && o.status !== 'cancelado')
 
   const change = async (id, status) => {
     setOrders((os) => os.map((o) => (o.id === id ? { ...o, status } : o)))
@@ -77,7 +88,7 @@ export default function Admin() {
     )
 
   return (
-    <section className="pt-24 pb-24 bg-primary-50 min-h-screen" onMouseMove={() => (document.title = 'Panel · Torti-Sandwich')}>
+    <section className="pt-24 pb-24 bg-primary-50 min-h-screen">
       <div className="container mx-auto px-4 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <h1 className="font-heading text-3xl font-bold text-accent-900">Panel de pedidos</h1>
@@ -120,7 +131,8 @@ export default function Admin() {
                 </ul>
                 {o.notes && <p className="text-sm italic mb-2">“{o.notes}”</p>}
                 <p className="text-sm">
-                  {PAYMENT_METHODS[o.payment]}{o.cashWith ? ` · paga con ${formatMoney(o.cashWith)} (cambio ${formatMoney(o.cashWith - o.total)})` : ''}
+                  {PAYMENT_METHODS[o.payment]}
+                  {o.cashWith ? ` · paga con ${formatMoney(o.cashWith)} (cambio ${formatMoney(Math.max(0, o.cashWith - o.total))})` : ''}
                 </p>
                 <div className="flex justify-between items-center mt-3 gap-2">
                   <span className="font-bold text-xl">{formatMoney(o.total)}</span>

@@ -2,7 +2,7 @@ import React, { useEffect } from 'react'
 import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react'
 import { useCart } from '../../context/CartContext'
 import { useAuth } from '../../context/AuthContext'
-import { formatMoney, isOpenNow } from '../../lib/format'
+import { BUSINESS_HOURS_TEXT, formatMoney, isOpenNow } from '../../lib/format'
 import { navigate } from '../../lib/router'
 import { BUSINESS } from '../../config'
 
@@ -28,7 +28,10 @@ export default function CartDrawer() {
   }
 
   return (
-    <div className={`fixed inset-0 z-50 ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
+    <div
+      className={`fixed inset-0 z-50 transition-[visibility] duration-300 ${open ? 'visible' : 'invisible pointer-events-none'}`}
+      aria-hidden={!open}
+    >
       <div
         className={`absolute inset-0 bg-black/40 transition-opacity ${open ? 'opacity-100' : 'opacity-0'}`}
         onClick={() => setOpen(false)}
@@ -110,7 +113,7 @@ export default function CartDrawer() {
               <p className="text-xs text-accent-600">Envío a domicilio: {formatMoney(BUSINESS.deliveryFee)}. Para llevar: sin costo.</p>
               {!isOpenNow() && (
                 <p className="text-sm bg-warm-100 text-warm-800 rounded-lg px-3 py-2">
-                  Ahorita estamos cerrados (abrimos de 8:00 a.m. a 2:00 a.m.). Puedes dejar tu carrito listo.
+                  Ahorita estamos cerrados (abrimos de {BUSINESS_HOURS_TEXT}). Puedes dejar tu carrito listo.
                 </p>
               )}
               <button onClick={checkout} className="btn-primary w-full !py-3" data-testid="go-checkout">

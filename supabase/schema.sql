@@ -100,11 +100,16 @@ declare
   v_subtotal numeric := 0;
   v_fee numeric := case when p_mode = 'domicilio' then 25 else 0 end; -- costo de envío
   v_hour int := extract(hour from (now() at time zone 'America/Mexico_City'));
+  v_total numeric;
+  v_cash_with numeric := null;
+  v_code text;
   v_row public.orders;
 begin
   if v_uid is null then raise exception 'Inicia sesión para hacer tu pedido.'; end if;
   if not (v_hour >= 8 or v_hour < 2) then raise exception 'Estamos cerrados en este momento. Horario: 8:00 a.m. a 2:00 a.m.'; end if;
+  if length(coalesce(trim(p_name), '')) < 2 then raise exception 'Escribe tu nombre.'; end if;
   if p_mode not in ('domicilio', 'recoger') then raise exception 'Tipo de entrega no válido.'; end if;
+  if p_payment not in ('efectivo', 'transferencia', 'tarjeta') then raise exception 'Método de pago no válido.'; end if;
   if p_mode = 'domicilio' and length(coalesce(trim(p_address), '')) < 8 then raise exception 'Falta la dirección de entrega.'; end if;
   if length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) <> 10 then raise exception 'Teléfono no válido.'; end if;
   if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Tu carrito está vacío.'; end if;
@@ -120,13 +125,26 @@ begin
       'note', left(coalesce(v_item ->> 'note', ''), 140), 'lineTotal', v_prod.price * v_qty);
   end loop;
 
+  v_total := v_subtotal + v_fee;
+  if p_payment = 'efectivo' and p_cash_with is not null then
+    if p_cash_with < v_total then
+      raise exception 'El monto con el que pagas debe ser al menos el total del pedido.';
+    end if;
+    v_cash_with := p_cash_with;
+  end if;
+
+  loop
+    v_code := 'TS-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+    exit when not exists (select 1 from public.orders where code = v_code);
+  end loop;
+
   insert into public.orders (code, user_id, customer_name, phone, mode, address, payment, cash_with, notes,
                              items, subtotal, delivery_fee, total)
-  values ('TS-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6)), v_uid,
+  values (v_code, v_uid,
           left(trim(p_name), 80), p_phone, p_mode,
           case when p_mode = 'domicilio' then left(trim(p_address), 300) end,
-          p_payment, p_cash_with, left(coalesce(p_notes, ''), 300),
-          v_lines, v_subtotal, v_fee, v_subtotal + v_fee)
+          p_payment, v_cash_with, left(coalesce(p_notes, ''), 300),
+          v_lines, v_subtotal, v_fee, v_total)
   returning * into v_row;
   return v_row;
 end $$;

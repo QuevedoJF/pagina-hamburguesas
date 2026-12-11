@@ -1,5 +1,7 @@
 import React from 'react'
 import { MapPin, Phone, Clock, Truck, ShoppingBag, PartyPopper } from 'lucide-react'
+import { BUSINESS } from '../../config'
+import { BUSINESS_HOURS_TEXT } from '../../lib/format'
 
 export default function Contact() {
   return (
@@ -21,7 +23,7 @@ export default function Contact() {
                 </div>
                 <div>
                   <h3 className="font-heading text-xl font-bold text-accent-900 mb-2">Dirección</h3>
-                  <p className="text-accent-700">C. del Báltico 111, Nueva Villa de los Trabajadores, 86108 Villahermosa, Tabasco</p>
+                  <p className="text-accent-700">{BUSINESS.address}</p>
                 </div>
               </div>
 
@@ -31,8 +33,8 @@ export default function Contact() {
                 </div>
                 <div>
                   <h3 className="font-heading text-xl font-bold text-accent-900 mb-2">Teléfono</h3>
-                  <a href="tel:+523314433867" className="text-primary-600 text-lg font-medium hover:text-primary-700">
-                    33 1443 3867
+                  <a href={`tel:${BUSINESS.phoneTel}`} className="text-primary-600 text-lg font-medium hover:text-primary-700">
+                    {BUSINESS.phoneDisplay}
                   </a>
                 </div>
               </div>
@@ -43,7 +45,7 @@ export default function Contact() {
                 </div>
                 <div>
                   <h3 className="font-heading text-xl font-bold text-accent-900 mb-2">Horario</h3>
-                  <p className="text-accent-700">De 8:00 a.m. a 2:00 a.m.</p>
+                  <p className="text-accent-700">De {BUSINESS_HOURS_TEXT}</p>
                   <div className="inline-flex items-center gap-2 bg-warm-500 text-white px-4 py-2 rounded-full mt-3">
                     <PartyPopper className="w-4 h-4" />
                     <span className="font-bold text-sm">¡Abierto hasta tarde!</span>
@@ -66,7 +68,7 @@ export default function Contact() {
 
           <div className="rounded-2xl overflow-hidden shadow-xl h-[400px] lg:h-auto">
             <iframe 
-              src="https://maps.google.com/maps?q=C.%20del%20B%C3%A1ltico%20111%2C%20Nueva%20Villa%20de%20los%20Trabajadores%2C%2086108%20Villahermosa%2C%20Tabasco&z=16&output=embed"
+              src={`https://maps.google.com/maps?q=${encodeURIComponent(BUSINESS.address)}&z=16&output=embed`}
               width="100%" 
               height="100%" 
               style={{ border: 0 }} 

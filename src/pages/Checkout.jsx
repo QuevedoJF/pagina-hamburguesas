@@ -3,15 +3,15 @@ import { Truck, Store, Loader2, CheckCircle2, MessageCircle, ArrowLeft } from 'l
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { api, MODE } from '../lib/backend'
-import { formatMoney, isOpenNow, isValidPhone, onlyDigits } from '../lib/format'
+import { BUSINESS_HOURS_TEXT, formatMoney, isOpenNow, isValidPhone, onlyDigits } from '../lib/format'
 import { orderWhatsAppUrl } from '../lib/whatsapp'
 import { navigate } from '../lib/router'
 import { BUSINESS, PAYMENT_METHODS } from '../config'
 
 export default function Checkout() {
-  const { lines, subtotal, clear, setOpen } = useCart()
+  const { lines, subtotal, clear, setOpen, preferredMode } = useCart()
   const { user, loading, openAuth } = useAuth()
-  const [form, setForm] = useState({ name: '', phone: '', mode: 'domicilio', street: '', refs: '', payment: 'efectivo', cashWith: '', notes: '' })
+  const [form, setForm] = useState({ name: '', phone: '', mode: preferredMode || 'domicilio', street: '', refs: '', payment: 'efectivo', cashWith: '', notes: '' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -86,7 +86,7 @@ export default function Checkout() {
   const submit = async (ev) => {
     ev.preventDefault()
     setError(null)
-    if (!isOpenNow()) return setError('Estamos cerrados en este momento. Horario: 8:00 a.m. a 2:00 a.m.')
+    if (!isOpenNow()) return setError(`Estamos cerrados en este momento. Horario: ${BUSINESS_HOURS_TEXT}.`)
     if (!validate()) return
     setBusy(true)
     try {
