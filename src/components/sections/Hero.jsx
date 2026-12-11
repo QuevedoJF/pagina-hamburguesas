@@ -28,14 +28,14 @@ export default function Hero() {
               Las tortas más deliciosas, súper rellenitas y al mejor precio.
             </p>
 
-            <div className="inline-flex items-center gap-2 bg-white px-6 py-3 rounded-full shadow-lg mb-10">
-              <span className="text-2xl font-bold text-accent-900">5.0</span>
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 bg-white px-4 sm:px-6 py-2.5 sm:py-3 rounded-full shadow-lg mb-8 sm:mb-10 max-w-full">
+              <span className="text-xl sm:text-2xl font-bold text-accent-900">5.0</span>
               <div className="flex gap-0.5">
                 {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-5 h-5 fill-accent-400 text-accent-400" />
+                  <Star key={i} className="w-4 h-4 sm:w-5 sm:h-5 fill-accent-400 text-accent-400" />
                 ))}
               </div>
-              <span className="text-accent-600 font-medium">Calificación perfecta</span>
+              <span className="text-sm sm:text-base text-accent-600 font-medium whitespace-nowrap">Calificación perfecta</span>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
@@ -50,16 +50,16 @@ export default function Hero() {
             </div>
           </div>
 
-          <div className="flex-1 relative">
-            <div className="relative">
+          <div className="flex-1 relative w-full">
+            <div className="relative max-w-lg mx-auto">
               <img 
                 src="https://images.unsplash.com/photo-1619096252214-ef06c45683e3?w=600&h=600&fit=crop&q=80" 
                 alt="Torta especial Torti-Sandwich"
-                className="w-full max-w-lg mx-auto rounded-3xl shadow-2xl"
+                className="w-full rounded-3xl shadow-2xl"
               />
-              <div className="absolute -bottom-6 -right-6 bg-primary-500 text-white px-6 py-4 rounded-2xl shadow-lg">
-                <p className="font-bold text-lg">¡Bien cargadas!</p>
-                <p className="text-sm opacity-90">Calidad y cantidad</p>
+              <div className="absolute bottom-3 right-3 sm:-bottom-5 sm:-right-4 lg:-bottom-6 lg:-right-6 bg-primary-500 text-white px-4 py-3 sm:px-6 sm:py-4 rounded-2xl shadow-lg">
+                <p className="font-bold text-base sm:text-lg">¡Bien cargadas!</p>
+                <p className="text-xs sm:text-sm opacity-90">Calidad y cantidad</p>
               </div>
             </div>
           </div>

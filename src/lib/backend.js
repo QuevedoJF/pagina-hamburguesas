@@ -4,6 +4,7 @@
 import { supabase, hasSupabase } from './supabase.js'
 import { MENU } from '../data/menu.js'
 import { BUSINESS } from '../config.js'
+import { isValidEmail } from './format.js'
 import {
   consumeLocalCaptcha,
   formatCountdown,
@@ -19,6 +20,9 @@ export const MODE = hasSupabase ? 'supabase' : 'local'
 const LS_USERS = 'ts_users'
 const LS_SESSION = 'ts_session'
 const LS_ORDERS = 'ts_orders'
+const LS_USER_CART_PREFIX = 'ts_cart_user_'
+
+const normalizeEmail = (email) => String(email || '').trim().toLowerCase()
 
 const read = (k, d) => {
   try {
@@ -123,7 +127,8 @@ export function computeTotals(items, mode, catalog) {
 
 const translate = (msg = '') => {
   const m = msg.toLowerCase()
-  if (m.includes('invalid login')) return 'Correo o contraseña incorrectos.'
+  if (m.includes('invalid login') || m.includes('invalid credentials'))
+    return 'Correo electrónico o contraseña incorrectos.'
   if (m.includes('already registered') || m.includes('already been registered'))
     return 'Ese correo ya está registrado. Inicia sesión.'
   if (m.includes('email not confirmed')) return 'Confirma tu correo antes de iniciar sesión (revisa tu bandeja).'
@@ -136,6 +141,17 @@ const translate = (msg = '') => {
 }
 
 function normalizeOrder(o) {
+  const items =
+    Array.isArray(o.order_items) && o.order_items.length
+      ? o.order_items.map((it) => ({
+          id: it.product_id,
+          name: it.product_name,
+          price: Number(it.unit_price),
+          qty: Number(it.quantity),
+          note: it.note || '',
+          lineTotal: Number(it.line_total),
+        }))
+      : o.items
   return {
     id: o.id,
     code: o.code,
@@ -148,7 +164,7 @@ function normalizeOrder(o) {
     notes: o.notes,
     name: o.customer_name ?? o.name,
     phone: o.phone,
-    items: o.items,
+    items,
     subtotal: Number(o.subtotal),
     deliveryFee: Number(o.delivery_fee ?? o.deliveryFee),
     total: Number(o.total),
@@ -193,7 +209,10 @@ function handleCredentialFailure(email) {
     )
   }
   const leftText = next.attemptsLeft === 1 ? 'Te queda 1 intento' : `Te quedan ${next.attemptsLeft} intentos`
-  throw authError(`Correo o contraseña incorrectos. ${leftText} antes del bloqueo temporal.`, 'INVALID_CREDENTIALS')
+  throw authError(
+    `Correo electrónico o contraseña incorrectos. ${leftText} antes del bloqueo temporal.`,
+    'INVALID_CREDENTIALS'
+  )
 }
 
 /* ---------- implementación local ---------- */
@@ -212,7 +231,8 @@ const local = {
   },
   async signUp({ name, email, phone, password }) {
     const users = read(LS_USERS, [])
-    const e = email.trim().toLowerCase()
+    const e = normalizeEmail(email)
+    if (!isValidEmail(e)) throw new Error('Ingresa un correo electrónico válido.')
     if (users.some((u) => u.email === e)) throw new Error('Ese correo ya está registrado. Inicia sesión.')
     const salt = randomId()
     const user = { id: randomId(), name: name.trim(), email: e, phone, salt, hash: await sha256(salt + ':' + password) }
@@ -221,7 +241,8 @@ const local = {
     return { user: await local.getUser() }
   },
   async signIn({ email, password, captcha }) {
-    const e = email.trim().toLowerCase()
+    const e = normalizeEmail(email)
+    if (!isValidEmail(e)) throw authError('Ingresa un correo electrónico válido.', 'INVALID_EMAIL')
     assertCanAttemptLogin(e, captcha)
     const u = read(LS_USERS, []).find((x) => x.email === e)
     if (!u || (await sha256(u.salt + ':' + password)) !== u.hash) {
@@ -230,6 +251,15 @@ const local = {
     resetLoginGuard(e)
     write(LS_SESSION, { userId: u.id })
     return { user: await local.getUser() }
+  },
+  async getCart(user) {
+    if (!user?.id) return []
+    const saved = read(LS_USER_CART_PREFIX + user.id, [])
+    return Array.isArray(saved) ? saved : []
+  },
+  async saveCart(user, items) {
+    if (!user?.id) return
+    write(LS_USER_CART_PREFIX + user.id, Array.isArray(items) ? items : [])
   },
   async signOut() {
     localStorage.removeItem(LS_SESSION)
@@ -260,6 +290,7 @@ const local = {
       userId: user.id,
     }
     write(LS_ORDERS, [order, ...read(LS_ORDERS, [])])
+    write(LS_USER_CART_PREFIX + user.id, [])
     return order
   },
   async listMyOrders(user) {
@@ -321,8 +352,10 @@ const remote = {
     return () => data.subscription.unsubscribe()
   },
   async signUp({ name, email, phone, password }) {
+    const e = normalizeEmail(email)
+    if (!isValidEmail(e)) throw new Error('Ingresa un correo electrónico válido.')
     const { data, error } = await supabase.auth.signUp({
-      email: email.trim().toLowerCase(),
+      email: e,
       password,
       options: { data: { full_name: name.trim(), phone } },
     })
@@ -333,7 +366,8 @@ const remote = {
     return { user: await profileFor(data.user) }
   },
   async signIn({ email, password, captcha }) {
-    const e = email.trim().toLowerCase()
+    const e = normalizeEmail(email)
+    if (!isValidEmail(e)) throw authError('Ingresa un correo electrónico válido.', 'INVALID_EMAIL')
     assertCanAttemptLogin(e, captcha)
     const payload = { email: e, password }
     if (captcha?.token) payload.options = { captchaToken: captcha.token }
@@ -350,6 +384,40 @@ const remote = {
     }
     resetLoginGuard(e)
     return { user: await profileFor(data.user) }
+  },
+  async getCart(user) {
+    if (!user?.id) return []
+    const { data, error } = await supabase
+      .from('cart_items')
+      .select('product_id,quantity,note')
+      .eq('user_id', user.id)
+    if (error || !Array.isArray(data)) return []
+    return data.map((row) => ({
+      id: row.product_id,
+      qty: Math.max(1, Math.min(20, Number(row.quantity) || 1)),
+      note: row.note || '',
+    }))
+  },
+  async saveCart(user, items) {
+    if (!user?.id) return
+    const clean = (Array.isArray(items) ? items : []).map((it) => ({
+      user_id: user.id,
+      product_id: it.id,
+      quantity: Math.max(1, Math.min(20, Math.floor(Number(it.qty) || 1))),
+      note: String(it.note || '').slice(0, 140),
+      updated_at: new Date().toISOString(),
+    }))
+    if (!clean.length) {
+      await supabase.from('cart_items').delete().eq('user_id', user.id)
+      return
+    }
+    await supabase.from('cart_items').upsert(clean, { onConflict: 'user_id,product_id' })
+    const keepIds = clean.map((c) => c.product_id)
+    const { data: existing } = await supabase.from('cart_items').select('product_id').eq('user_id', user.id)
+    const stale = (existing || []).map((r) => r.product_id).filter((id) => !keepIds.includes(id))
+    if (stale.length) {
+      await supabase.from('cart_items').delete().eq('user_id', user.id).in('product_id', stale)
+    }
   },
   async signOut() {
     await supabase.auth.signOut()
@@ -376,7 +444,7 @@ const remote = {
   async listMyOrders(user) {
     const { data, error } = await supabase
       .from('orders')
-      .select('*')
+      .select('*, order_items(product_id,product_name,quantity,unit_price,line_total,note)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(50)
@@ -384,7 +452,11 @@ const remote = {
     return data.map(normalizeOrder)
   },
   async listAllOrders() {
-    const { data, error } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200)
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*, order_items(product_id,product_name,quantity,unit_price,line_total,note)')
+      .order('created_at', { ascending: false })
+      .limit(200)
     if (error) throw new Error(translate(error.message))
     return data.map(normalizeOrder)
   },

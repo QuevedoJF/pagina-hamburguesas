@@ -32,8 +32,8 @@ function Home({ anchor }) {
 }
 
 function Toast() {
-  const { toast } = useCart()
-  if (!toast) return null
+  const { toast, open } = useCart()
+  if (!toast || open) return null
   return (
     <div role="status" className="fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[70] bg-accent-900 text-white px-5 py-3 rounded-full shadow-xl text-sm font-medium whitespace-nowrap max-w-[92vw] truncate">
       ✓ {toast}
@@ -56,12 +56,14 @@ function FloatingCart({ path }) {
 
 function Shell() {
   const { path, anchor } = useRoute()
+  const { count } = useCart()
+  const hasFloatingCart = count > 0 && path === '/'
   const page = path === '/checkout' ? <Checkout /> : path === '/pedidos' ? <MyOrders /> : path === '/admin' ? <Admin /> : <Home anchor={anchor} />
   return (
     <div className="min-h-screen">
       <Navbar />
       <main>{page}</main>
-      <footer className="bg-accent-900 text-white pt-8 pb-28 sm:pb-8">
+      <footer className={`bg-accent-900 text-white pt-8 ${hasFloatingCart ? 'pb-28 sm:pb-8' : 'pb-8'}`}>
         <div className="container mx-auto px-6 text-center">
           <div className="flex items-center justify-center gap-2 mb-4">
             <span className="text-2xl">🥪</span>

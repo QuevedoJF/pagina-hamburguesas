@@ -7,7 +7,7 @@ import { navigate } from '../../lib/router'
 import { BUSINESS } from '../../config'
 
 export default function CartDrawer() {
-  const { lines, subtotal, count, open, setOpen, setQty, setNote, remove } = useCart()
+  const { lines, subtotal, count, open, setOpen, setQty, setNote, remove, clear } = useCart()
   const { user, openAuth } = useAuth()
 
   useEffect(() => {
@@ -44,11 +44,23 @@ export default function CartDrawer() {
           open ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <header className="flex items-center justify-between px-6 py-4 border-b">
+        <header className="flex items-center justify-between gap-2 px-6 py-4 border-b">
           <h2 className="font-heading text-2xl font-bold text-accent-900">Tu pedido ({count})</h2>
-          <button onClick={() => setOpen(false)} className="p-2 rounded-full hover:bg-accent-50" aria-label="Cerrar carrito">
-            <X className="w-6 h-6" />
-          </button>
+          <div className="flex items-center gap-1">
+            {lines.length > 0 && (
+              <button
+                type="button"
+                onClick={clear}
+                data-testid="clear-cart"
+                className="text-xs font-medium text-warm-600 hover:text-warm-700 hover:bg-warm-50 px-2.5 py-1.5 rounded-full transition whitespace-nowrap"
+              >
+                Vaciar carrito
+              </button>
+            )}
+            <button onClick={() => setOpen(false)} className="p-2 rounded-full hover:bg-accent-50" aria-label="Cerrar carrito">
+              <X className="w-6 h-6" />
+            </button>
+          </div>
         </header>
 
         {lines.length === 0 ? (

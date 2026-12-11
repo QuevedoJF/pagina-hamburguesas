@@ -1,11 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/backend'
 import { MENU } from '../data/menu'
+import { useAuth } from './AuthContext'
 
 const CartCtx = createContext(null)
 const LS_CART = 'ts_cart'
 
-const load = () => {
+const loadGuestCart = () => {
   try {
     const v = JSON.parse(localStorage.getItem(LS_CART) || '[]')
     return Array.isArray(v) ? v : []
@@ -14,24 +15,95 @@ const load = () => {
   }
 }
 
+const saveGuestCart = (items) => {
+  try {
+    localStorage.setItem(LS_CART, JSON.stringify(items))
+  } catch {
+    /* ignore */
+  }
+}
+
+function mergeCartItems(base, incoming) {
+  const merged = [...base]
+  for (const item of incoming) {
+    const qty = Math.max(1, Math.min(20, Math.floor(Number(item.qty) || 1)))
+    const note = String(item.note || '').slice(0, 140)
+    const idx = merged.findIndex((x) => x.id === item.id)
+    if (idx >= 0) {
+      merged[idx] = {
+        ...merged[idx],
+        qty: Math.min(20, merged[idx].qty + qty),
+        note: note || merged[idx].note,
+      }
+    } else {
+      merged.push({ id: item.id, qty, note })
+    }
+  }
+  return merged
+}
+
 export function CartProvider({ children }) {
-  const [items, setItems] = useState(load) // [{id, qty, note}]
+  const { user, loading: authLoading } = useAuth()
+  const [items, setItems] = useState(loadGuestCart) // [{id, qty, note}]
   const [catalog, setCatalog] = useState(MENU)
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState(null)
   const [preferredMode, setPreferredMode] = useState('domicilio')
+  const syncedUserIdRef = useRef(null)
+  const prevUserIdRef = useRef(null)
 
   useEffect(() => {
     api.fetchCatalog().then(setCatalog).catch(() => {})
   }, [])
 
+  // Sincronización entre carrito de visitante (localStorage) y carrito del usuario (BD / perfil)
   useEffect(() => {
-    try {
-      localStorage.setItem(LS_CART, JSON.stringify(items))
-    } catch {
-      /* ignore */
+    if (authLoading) return
+    let alive = true
+
+    if (user?.id) {
+      if (syncedUserIdRef.current === user.id) return
+      const guestItems = loadGuestCart()
+      api
+        .getCart(user)
+        .then((remoteItems) => {
+          if (!alive) return
+          const merged = guestItems.length ? mergeCartItems(remoteItems, guestItems) : remoteItems
+          syncedUserIdRef.current = user.id
+          prevUserIdRef.current = user.id
+          setItems(merged)
+          if (guestItems.length) {
+            saveGuestCart([])
+            api.saveCart(user, merged).catch(() => {})
+          }
+        })
+        .catch(() => {
+          if (!alive) return
+          syncedUserIdRef.current = user.id
+          prevUserIdRef.current = user.id
+        })
+    } else if (prevUserIdRef.current) {
+      // Al cerrar sesión, vuelve al carrito de visitante sin exponer ítems de la cuenta anterior
+      prevUserIdRef.current = null
+      syncedUserIdRef.current = null
+      setItems(loadGuestCart())
     }
-  }, [items])
+
+    return () => {
+      alive = false
+    }
+  }, [user, authLoading])
+
+  // Persistencia automática: en BD cuando hay sesión, o en localStorage para visitantes
+  useEffect(() => {
+    if (authLoading) return
+    if (user?.id) {
+      if (syncedUserIdRef.current !== user.id) return
+      api.saveCart(user, items).catch(() => {})
+    } else {
+      saveGuestCart(items)
+    }
+  }, [items, user, authLoading])
 
   useEffect(() => {
     if (!toast) return
@@ -68,22 +140,8 @@ export function CartProvider({ children }) {
   const addMany = (orderItems) => {
     if (!Array.isArray(orderItems) || !orderItems.length) return
     setItems((prev) => {
-      const next = [...prev]
-      for (const item of orderItems) {
-        if (!catalog.some((c) => c.id === item.id)) continue
-        const idx = next.findIndex((p) => p.id === item.id)
-        const cleanNote = (item.note || '').slice(0, 140)
-        if (idx >= 0) {
-          next[idx] = {
-            ...next[idx],
-            qty: Math.min(20, next[idx].qty + (Number(item.qty) || 1)),
-            note: cleanNote || next[idx].note,
-          }
-        } else {
-          next.push({ id: item.id, qty: Math.min(20, Number(item.qty) || 1), note: cleanNote })
-        }
-      }
-      return next
+      const valid = orderItems.filter((item) => catalog.some((c) => c.id === item.id))
+      return mergeCartItems(prev, valid)
     })
     setToast('Productos agregados al carrito')
   }

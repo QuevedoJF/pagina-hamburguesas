@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { RefreshCw, MessageCircle, RotateCcw } from 'lucide-react'
+import { RefreshCw, MessageCircle, RotateCcw, Mail, Phone } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { api, MODE } from '../lib/backend'
@@ -56,11 +56,30 @@ export default function MyOrders() {
   return (
     <section className="pt-24 pb-24 bg-primary-50 min-h-screen">
       <div className="container mx-auto px-4 sm:px-6 max-w-3xl">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-6">
           <h1 className="font-heading text-3xl md:text-4xl font-bold text-accent-900">Mis pedidos</h1>
           <button onClick={load} className="p-2 rounded-full hover:bg-white" aria-label="Actualizar">
             <RefreshCw className="w-5 h-5" />
           </button>
+        </div>
+
+        <div className="bg-white rounded-2xl p-5 shadow mb-6 flex flex-wrap items-center gap-4" data-testid="profile-summary">
+          <div className="w-12 h-12 rounded-full bg-primary-500 text-white font-bold text-xl flex items-center justify-center shrink-0">
+            {(user.name || user.email || '?').charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-lg text-accent-900 truncate">Hola, {user.name || 'Cliente'}</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-accent-600 mt-0.5">
+              <span className="inline-flex items-center gap-1.5 break-all">
+                <Mail className="w-4 h-4 shrink-0 text-primary-500" /> {user.email}
+              </span>
+              {user.phone && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone className="w-4 h-4 shrink-0 text-primary-500" /> {user.phone}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
         {error && <p className="bg-warm-50 text-warm-700 rounded-lg px-4 py-3 mb-4">{error}</p>}
         {orders === null ? (
@@ -79,7 +98,7 @@ export default function MyOrders() {
                     <p className="font-bold text-lg text-accent-900">{o.code}</p>
                     <p className="text-sm text-accent-600">{formatDate(o.createdAt)} · {ORDER_MODES[o.mode]}</p>
                   </div>
-                  {MODE === 'supabase' && <StatusBadge status={o.status} />}
+                  <StatusBadge status={o.status} />
                 </div>
                 <ul className="text-sm space-y-1 mb-3">
                   {o.items.map((i) => (

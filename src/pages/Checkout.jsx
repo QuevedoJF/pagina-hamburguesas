@@ -6,10 +6,10 @@ import { api, MODE } from '../lib/backend'
 import { BUSINESS_HOURS_TEXT, formatMoney, isOpenNow, isValidPhone, onlyDigits } from '../lib/format'
 import { orderWhatsAppUrl } from '../lib/whatsapp'
 import { navigate } from '../lib/router'
-import { BUSINESS, PAYMENT_METHODS } from '../config'
+import { BUSINESS, ORDER_MODES, PAYMENT_METHODS } from '../config'
 
 export default function Checkout() {
-  const { lines, subtotal, clear, setOpen, preferredMode } = useCart()
+  const { lines, subtotal, clear, setOpen, preferredMode, setToast } = useCart()
   const { user, loading, openAuth } = useAuth()
   const [form, setForm] = useState({ name: '', phone: '', mode: preferredMode || 'domicilio', street: '', refs: '', payment: 'efectivo', cashWith: '', notes: '' })
   const [errors, setErrors] = useState({})
@@ -36,17 +36,58 @@ export default function Checkout() {
   if (done) {
     const wa = orderWhatsAppUrl(done)
     return (
-      <section className="pt-28 pb-24 container mx-auto px-6 max-w-xl text-center" data-testid="order-done">
-        <CheckCircle2 className="w-20 h-20 text-green-500 mx-auto mb-4" />
-        <h1 className="font-heading text-3xl font-bold text-accent-900 mb-2">¡Pedido {done.code} registrado!</h1>
-        <p className="text-accent-700 mb-2">Total: <strong>{formatMoney(done.total)}</strong></p>
-        {MODE === 'local' ? (
-          <p className="bg-accent-100 text-accent-900 rounded-xl px-4 py-3 mb-6 font-medium">
-            Último paso: envíanos tu pedido por WhatsApp para confirmarlo y empezar a prepararlo.
-          </p>
-        ) : (
-          <p className="text-accent-600 mb-6">Ya lo recibimos en cocina. Puedes seguir su estado en “Mis pedidos”.</p>
-        )}
+      <section className="pt-28 pb-24 container mx-auto px-4 sm:px-6 max-w-xl" data-testid="order-done">
+        <div className="text-center">
+          <CheckCircle2 className="w-20 h-20 text-green-500 mx-auto mb-4" />
+          <h1 className="font-heading text-3xl font-bold text-accent-900 mb-2">¡Pedido {done.code} registrado!</h1>
+          {MODE === 'local' ? (
+            <p className="bg-accent-100 text-accent-900 rounded-xl px-4 py-3 mb-6 font-medium text-sm sm:text-base">
+              Último paso: envíanos tu pedido por WhatsApp para confirmarlo y empezar a prepararlo.
+            </p>
+          ) : (
+            <p className="text-accent-600 mb-6">Ya lo recibimos en cocina. Puedes seguir su estado en “Mis pedidos”.</p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-2xl p-5 sm:p-6 shadow mb-6 text-left" data-testid="order-summary">
+          <h2 className="font-bold text-lg text-accent-900 mb-3">Resumen de tu pedido</h2>
+          <ul className="space-y-2 text-sm border-b pb-3 mb-3">
+            {done.items.map((item) => (
+              <li key={item.id} className="flex justify-between gap-2">
+                <span>
+                  <strong>{item.qty} ×</strong> {item.name}
+                  <span className="text-accent-500"> ({formatMoney(item.price)} c/u)</span>
+                  {item.note && <span className="block text-xs text-accent-500">“{item.note}”</span>}
+                </span>
+                <span className="font-medium whitespace-nowrap">{formatMoney(item.lineTotal)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="space-y-1 text-sm border-b pb-3 mb-3">
+            <div className="flex justify-between">
+              <span className="text-accent-600">Subtotal</span>
+              <span>{formatMoney(done.subtotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-accent-600">Envío</span>
+              <span>{done.deliveryFee ? formatMoney(done.deliveryFee) : 'Gratis'}</span>
+            </div>
+            <div className="flex justify-between text-lg font-bold text-accent-900 pt-1">
+              <span>Total</span>
+              <span>{formatMoney(done.total)}</span>
+            </div>
+          </div>
+          <div className="text-sm text-accent-700 space-y-1">
+            <p><strong>Entrega:</strong> {ORDER_MODES[done.mode]}</p>
+            {done.address && <p><strong>Dirección:</strong> {done.address}</p>}
+            <p>
+              <strong>Pago:</strong> {PAYMENT_METHODS[done.payment]}
+              {done.cashWith ? ` (pagas con ${formatMoney(done.cashWith)})` : ''}
+            </p>
+            {done.notes && <p><strong>Comentarios:</strong> {done.notes}</p>}
+          </div>
+        </div>
+
         <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 rounded-full shadow-lg mb-3" data-testid="whatsapp-link">
           <MessageCircle className="w-5 h-5" /> {MODE === 'local' ? 'Enviar pedido por WhatsApp' : 'Escribirnos por WhatsApp'}
         </a>
@@ -101,6 +142,7 @@ export default function Checkout() {
         phone: form.phone,
       })
       clear()
+      setToast(null)
       setDone(order)
       window.scrollTo({ top: 0 })
     } catch (err) {
@@ -125,8 +167,9 @@ export default function Checkout() {
         <form onSubmit={submit} noValidate className="grid lg:grid-cols-5 gap-8">
           <div className="lg:col-span-3 space-y-6">
             <fieldset className="bg-white rounded-2xl p-6 shadow">
-              <legend className="font-bold text-lg text-accent-900 px-1">¿Cómo lo quieres?</legend>
-              <div className="grid grid-cols-2 gap-3 mt-2">
+              <legend className="sr-only">¿Cómo lo quieres?</legend>
+              <h2 className="font-bold text-lg text-accent-900 mb-3">¿Cómo lo quieres?</h2>
+              <div className="grid grid-cols-2 gap-3">
                 {[
                   ['domicilio', 'A domicilio', Truck, `+${formatMoney(BUSINESS.deliveryFee)}`],
                   ['recoger', 'Para llevar', Store, 'Sin costo'],
@@ -143,7 +186,8 @@ export default function Checkout() {
             </fieldset>
 
             <fieldset className="bg-white rounded-2xl p-6 shadow space-y-4">
-              <legend className="font-bold text-lg text-accent-900 px-1">Tus datos</legend>
+              <legend className="sr-only">Tus datos</legend>
+              <h2 className="font-bold text-lg text-accent-900">Tus datos</h2>
               <div className="grid sm:grid-cols-2 gap-4">
                 <label className="block">
                   <span className="text-sm font-medium">Nombre</span>
@@ -172,7 +216,8 @@ export default function Checkout() {
             </fieldset>
 
             <fieldset className="bg-white rounded-2xl p-6 shadow space-y-3">
-              <legend className="font-bold text-lg text-accent-900 px-1">Pago</legend>
+              <legend className="sr-only">Pago</legend>
+              <h2 className="font-bold text-lg text-accent-900">Pago</h2>
               {Object.entries(PAYMENT_METHODS).map(([v, l]) => (
                 <label key={v} className={`flex items-center gap-3 rounded-xl border-2 px-4 py-3 cursor-pointer ${form.payment === v ? 'border-primary-500 bg-primary-50' : 'border-accent-100'}`}>
                   <input type="radio" name="payment" value={v} checked={form.payment === v} onChange={set('payment')} className="accent-primary-500" />

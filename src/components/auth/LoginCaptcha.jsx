@@ -167,18 +167,18 @@ export default function LoginCaptcha({ value, onChange, resetKey = 0, error, dis
   return (
     <div className="rounded-2xl border border-accent-200 bg-primary-50/60 p-4 space-y-3" data-testid="captcha-box">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-sm font-semibold text-accent-900">
-          <ShieldCheck className="w-4 h-4 text-primary-600" />
+        <span className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-accent-900 whitespace-nowrap">
+          <ShieldCheck className="w-4 h-4 shrink-0 text-primary-600" />
           Verificación CAPTCHA
         </span>
         <button
           type="button"
           onClick={regenerate}
           disabled={disabled}
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:text-primary-800 px-2 py-1 rounded-lg hover:bg-primary-100 transition disabled:opacity-50"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:text-primary-800 px-2 py-1 rounded-lg hover:bg-primary-100 transition disabled:opacity-50 whitespace-nowrap shrink-0"
           aria-label="Generar nuevo código CAPTCHA"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> Nuevo código
+          <RefreshCw className="w-3.5 h-3.5 shrink-0" /> Nuevo código
         </button>
       </div>
 

@@ -5,7 +5,7 @@ import { isValidEmail, isValidPhone, onlyDigits } from '../../lib/format'
 import { formatCountdown, getLoginStatus, hasTurnstile } from '../../lib/loginGuard'
 import LoginCaptcha from './LoginCaptcha'
 
-const Field = ({ label, error, ...props }) => (
+const Field = ({ label, hint, error, ...props }) => (
   <label className="block">
     <span className="text-sm font-medium text-accent-800">{label}</span>
     <input
@@ -14,6 +14,7 @@ const Field = ({ label, error, ...props }) => (
         error ? 'border-warm-500' : 'border-accent-200'
       }`}
     />
+    {hint && !error && <span className="text-xs text-accent-500 mt-1 block">{hint}</span>}
     {error && <span className="text-xs text-warm-600 mt-1 block">{error}</span>}
   </label>
 )
@@ -146,7 +147,9 @@ export default function AuthModal() {
             {isReg ? 'Crea tu cuenta' : 'Bienvenido de vuelta'}
           </h2>
           <p className="text-accent-600 text-sm">
-            {isReg ? 'Regístrate para hacer pedidos y ver su estado.' : 'Inicia sesión para hacer tu pedido.'}
+            {isReg
+              ? 'Regístrate para hacer pedidos y ver su estado. Iniciarás sesión con tu correo.'
+              : 'Inicia sesión con tu correo electrónico para hacer tu pedido.'}
           </p>
         </div>
 
@@ -194,10 +197,21 @@ export default function AuthModal() {
         )}
 
         <form onSubmit={submit} className="space-y-4" noValidate>
-          {isReg && <Field label="Nombre completo" autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />}
+          {isReg && (
+            <Field
+              label="Nombre completo"
+              hint="Lo usaremos para saludarte y en tus pedidos."
+              autoComplete="name"
+              value={form.name}
+              onChange={set('name')}
+              error={errors.name}
+            />
+          )}
           <Field
             label="Correo electrónico"
+            hint={isReg ? 'Usarás este correo para iniciar sesión.' : undefined}
             type="email"
+            placeholder="tu@correo.com"
             autoComplete="email"
             disabled={isLocked}
             value={form.email}

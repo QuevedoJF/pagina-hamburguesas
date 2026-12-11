@@ -75,6 +75,7 @@ export default function Navbar() {
                 <button
                   onClick={() => setMenu((m) => !m)}
                   className="flex items-center gap-2 p-2 rounded-full hover:bg-primary-50 text-accent-800"
+                  aria-label="Menú de cuenta"
                   aria-haspopup="menu"
                   aria-expanded={menu}
                 >
@@ -110,6 +111,7 @@ export default function Navbar() {
             ) : (
               <button
                 onClick={() => openAuth('login')}
+                aria-label="Entrar"
                 className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full bg-accent-900 text-white font-medium hover:bg-accent-800"
               >
                 <User className="w-4 h-4" />
